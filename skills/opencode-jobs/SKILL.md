@@ -6,9 +6,10 @@ description: Schedule recurring OpenCode V2 agent runs with the opencode-jobs CL
 # OpenCode Jobs
 
 Use the `opencode-jobs` CLI to schedule `opencode run` jobs. The CLI installs a
-native OS scheduler entry and stores jobs in the user's config directory. There
-is no OpenCode plugin, and no scheduler files should be edited by hand unless
-the CLI cannot repair them.
+native OS scheduler entry and stores jobs in the user's config directory. The
+CLI does not need an OpenCode plugin (an optional TUI browser, `/jobs`, ships
+in `tui/`), and no scheduler files should be edited by hand unless the CLI
+cannot repair them.
 
 ## First: check the CLI
 
@@ -160,6 +161,8 @@ opencode-jobs doctor [--json]
 opencode-jobs update ID --cron "0 10 * * *" --json
 opencode-jobs update ID --prompt "new prompt" --timeout 1h --json
 opencode-jobs update ID --agent "" --model "" --json
+opencode-jobs disable ID [--all] [--json]
+opencode-jobs enable ID [--all] [--json]
 
 # Run and observe
 opencode-jobs run ID [--wait] [--json]
@@ -174,6 +177,12 @@ opencode-jobs cleanup [--all-scopes] [--include-history] [--confirm] [--json]
 `update` changes only the flags you pass. Use an empty value to clear an
 optional field, for example `--agent ""` or `--timeout 0`. A job's workdir
 cannot be changed in place; remove and re-add the job if the directory moved.
+
+`disable` removes the scheduler entry but keeps the job definition, logs, and
+run history (manual `run` still works); `enable` installs the scheduler entry
+again with the current binary. `update` on a disabled job changes the
+definition without scheduling it again, `reinstall` skips disabled jobs, and
+`list`/`get`/`doctor` report the status as `disabled`.
 
 `cleanup` is a dry run until `--confirm`. It keeps logs and history unless
 `--include-history` is passed. Running jobs are skipped.
