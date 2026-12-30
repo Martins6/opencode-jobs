@@ -51,6 +51,10 @@ type Job struct {
 	Standalone bool   `json:"standalone,omitempty"`
 	Archived   bool   `json:"archived,omitempty"`
 
+	// Disabled means the job definition is kept but its scheduler entry is
+	// removed. Enabling the job reinstalls the scheduler entry.
+	Disabled bool `json:"disabled,omitempty"`
+
 	// DisableAuto omits `opencode run --auto`. Auto-approval is enabled by
 	// default so scheduled runs do not reject permission requests.
 	DisableAuto bool `json:"disableAuto,omitempty"`

@@ -1,7 +1,8 @@
 # Repository guide
 
 `opencode-jobs` schedules OpenCode V2 prompts through native OS schedulers. It is
-deliberately a CLI plus a skill, not an OpenCode plugin.
+a CLI plus a skill, with an optional TUI companion plugin (`tui/`, TUI-only, no
+server plugin).
 
 ## Layout
 
@@ -16,6 +17,7 @@ internal/jobs/supervisor.go     Locking, timeout, child process, metadata
 internal/jobs/invocation.go     `opencode run` arguments and environment
 internal/opencode/              OpenCode discovery and PATH handling
 skills/opencode-jobs/           Installable skill
+tui/                            Optional OpenCode TUI plugin (opencode-jobs-tui)
 docs/                           Installation and usage documentation
 ```
 
@@ -37,6 +39,9 @@ docs/                           Installation and usage documentation
   environment.
 - Keep the public docs and the skill in sync with the flags. The skill is part of
   the product, not an afterthought.
+- The TUI plugin consumes the CLI's `--json` output only; never read the job
+  store or scheduler files from `tui/`. Keep its `@opencode/plugin` version in
+  step with the OpenCode release it targets.
 
 ## Development
 
@@ -45,6 +50,15 @@ gofmt -w .
 go vet ./...
 go test ./...
 go build -o opencode-jobs .
+```
+
+TUI plugin (`tui/`, Node 22.18+):
+
+```bash
+cd tui
+npm ci
+npm run typecheck
+npm test
 ```
 
 Cross-compile the release targets:

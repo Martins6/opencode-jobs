@@ -1,6 +1,6 @@
 # opencode-jobs
 
-Run OpenCode agents on a schedule. One Go binary, no plugin.
+Run OpenCode agents on a schedule. One Go binary, plus an optional TUI browser.
 
 `opencode-jobs` installs a native scheduler entry (launchd on macOS, systemd or
 cron on Linux) that runs `opencode run` with a prompt you choose. Jobs survive
@@ -82,6 +82,39 @@ and summarize the five best deals.
 See [docs/install.md](docs/install.md) for upgrades, uninstalls, and
 troubleshooting the installation.
 
+### The TUI plugin (optional)
+
+[`tui/`](tui) contains `opencode-jobs-tui`, a TUI-only OpenCode plugin that adds
+a `/jobs` page: browse jobs for the current project and across all workspaces,
+search, inspect a job's recent runs and prompt, pause or resume it, and copy a
+ready-to-paste edit request for a new session. It needs an `opencode-jobs`
+binary with `enable`/`disable` (this version).
+
+Link the plugin directory into OpenCode's plugins directory:
+
+```bash
+git clone https://github.com/Martins6/opencode-jobs
+ln -s "$PWD/opencode-jobs/tui" ~/.config/opencode/plugins/opencode-jobs-tui
+```
+
+Reload OpenCode, then run `/jobs` (or pick **OpenCode Jobs: browse jobs** in the
+command palette).
+
+| Key | Action |
+| --- | --- |
+| `↑` `↓` / `j` `k` | Move the selection (scroll in the detail view) |
+| `⏎` | Open job details |
+| `e` | Enable / disable the selected job |
+| `c` | Copy a job info block for a new session |
+| `/` | Search (type to filter, `⏎` keeps the filter, `esc` clears it) |
+| `tab` | Toggle This project / All projects |
+| `r` | Refresh |
+| `esc` | Back (detail → list → home) |
+
+The plugin shells out to `opencode-jobs --json`; it never reads the job store
+directly. Set `OPENCODE_JOBS_BIN` if the binary is not on the `PATH` of the
+process running the TUI.
+
 ## Quick start
 
 ```bash
@@ -117,6 +150,8 @@ opencode-jobs add --name "Weekly report" --cron "0 8 * * 1" \
 | `opencode-jobs list` | List jobs in the current workspace (`--all` for every workspace) |
 | `opencode-jobs get <id>` | Show configuration, scheduler state, and recent runs |
 | `opencode-jobs update <id>` | Change a job; only the flags you pass are changed |
+| `opencode-jobs enable <id>` | Reinstall the scheduler entry for a disabled job |
+| `opencode-jobs disable <id>` | Remove the scheduler entry but keep the job |
 | `opencode-jobs remove <id>` | Remove the scheduler entry, job file, log, and run history |
 | `opencode-jobs run <id>` | Run now (detached by default; `--wait` for foreground) |
 | `opencode-jobs logs <id>` | Tail the log (`-n 0` for everything, `--follow` to stream) |
@@ -143,6 +178,21 @@ JSON on stdout when `--json` is set.
 | `--archived` | Keep scheduled sessions out of the normal session list |
 | `--no-auto` | Do not pass `--auto` to `opencode run` |
 | `--title TEXT` | Session title (defaults to the job name) |
+
+### Pause and resume
+
+`disable` removes the job's scheduler entry but keeps the job definition, logs,
+and run history; the job can still be run manually with `run`. `enable`
+reinstalls the scheduler entry with the current binary:
+
+```bash
+opencode-jobs disable daily-deals
+opencode-jobs enable daily-deals
+```
+
+`list`, `get`, `doctor`, and `cleanup` report a disabled job's status as
+`disabled`. `update` on a disabled job changes the definition without
+scheduling it again, and `reinstall` skips disabled jobs.
 
 ## How it works
 
@@ -305,6 +355,15 @@ go build -o opencode-jobs .
 
 The CLI has no third-party Go dependencies. Backend code is split between
 launchd, systemd, and cron implementations in `internal/jobs/backend.go`.
+
+The TUI plugin (`tui/`) needs Node 22.18 or newer for its tests:
+
+```bash
+cd tui
+npm ci
+npm run typecheck
+npm test
+```
 
 Release flow:
 

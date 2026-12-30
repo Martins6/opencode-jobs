@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,6 +175,42 @@ func TestResolveWorkdir(t *testing.T) {
 	}
 	if resolved != home {
 		t.Fatalf("ResolveWorkdir(~) = %q, want %q", resolved, home)
+	}
+}
+
+func TestDisabledFieldJSON(t *testing.T) {
+	job := &Job{
+		Slug:     "daily",
+		Name:     "Daily",
+		Cron:     "0 9 * * *",
+		Workdir:  t.TempDir(),
+		Prompt:   "hello",
+		Disabled: true,
+	}
+	job.Normalize()
+	data, err := json.Marshal(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"disabled":true`) {
+		t.Fatalf("disabled field missing from JSON: %s", data)
+	}
+	var decoded Job
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !decoded.Disabled {
+		t.Fatal("disabled field did not round-trip")
+	}
+
+	enabled := *job
+	enabled.Disabled = false
+	data, err = json.Marshal(&enabled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"disabled"`) {
+		t.Fatalf("disabled should be omitted when false: %s", data)
 	}
 }
 

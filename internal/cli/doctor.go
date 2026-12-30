@@ -98,7 +98,9 @@ func (a *App) doctor(args []string) error {
 	}
 	for _, job := range list {
 		status, statusErr := jobs.Status(job)
-		if statusErr != nil {
+		if job.Disabled {
+			status = "disabled"
+		} else if statusErr != nil {
 			status = "error: " + statusErr.Error()
 		}
 		workdirInfo, workdirErr := os.Stat(job.Workdir)
@@ -121,12 +123,15 @@ func (a *App) doctor(args []string) error {
 			entry.LastRunAt = job.LastRunAt.Local().Format(time.RFC3339)
 		}
 
-		if job.Backend == "" {
+		if job.Disabled {
+			// Disabled jobs have no scheduler entry by design; nothing to check
+			// beyond the workdir.
+		} else if job.Backend == "" {
 			entry.Issues = append(entry.Issues, "no scheduler entry")
 		} else if !backendHealthy(job.Backend, status) {
 			entry.Issues = append(entry.Issues, "scheduler entry is "+status)
 		}
-		if !binaryMatches {
+		if !job.Disabled && !binaryMatches {
 			if job.InstalledBinary == "" {
 				entry.Issues = append(entry.Issues, "scheduler entry was not installed by this binary; run reinstall")
 			} else {

@@ -185,6 +185,8 @@ func (a *App) reinstall(args []string) error {
 	type result struct {
 		Slug      string           `json:"slug"`
 		Success   bool             `json:"success"`
+		Skipped   bool             `json:"skipped,omitempty"`
+		Reason    string           `json:"reason,omitempty"`
 		Scheduler *jobs.BackendRef `json:"scheduler,omitempty"`
 		Error     string           `json:"error,omitempty"`
 	}
@@ -192,6 +194,15 @@ func (a *App) reinstall(args []string) error {
 	var failures []string
 	for _, job := range targets {
 		item := result{Slug: job.Slug}
+		if job.Disabled {
+			item.Skipped = true
+			item.Reason = "disabled"
+			results = append(results, item)
+			if !(a.JSON || *jsonOut) {
+				fmt.Fprintf(a.Out, "Skipped %s (disabled)\n", job.Slug)
+			}
+			continue
+		}
 		if err := jobs.Uninstall(job); err != nil {
 			item.Error = err.Error()
 			failures = append(failures, job.Slug+": "+err.Error())
