@@ -89,6 +89,10 @@ dispatch:
 		err = app.get(rest)
 	case "update", "edit":
 		err = app.update(rest)
+	case "enable":
+		err = app.enable(rest)
+	case "disable":
+		err = app.disable(rest)
 	case "remove", "rm", "delete":
 		err = app.remove(rest)
 	case "run":
@@ -165,6 +169,8 @@ Commands:
   list       List jobs in the current workspace
   get        Show a job, recent runs, and scheduler state
   update     Change a job
+  enable     Reinstall the scheduler entry for a disabled job
+  disable    Remove a job's scheduler entry but keep the job
   remove     Delete a job and its scheduler entry
   run        Run a job now
   logs       Show or follow a job log

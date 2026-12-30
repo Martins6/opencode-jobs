@@ -40,6 +40,9 @@ func (a *App) cleanup(args []string) error {
 	items := make([]item, 0, len(list))
 	for _, job := range list {
 		status, _ := jobs.Status(job)
+		if job.Disabled {
+			status = "disabled"
+		}
 		items = append(items, item{
 			Slug:    job.Slug,
 			ScopeID: job.ScopeID,

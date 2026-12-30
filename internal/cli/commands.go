@@ -226,6 +226,9 @@ func (a *App) get(args []string) error {
 		return err
 	}
 	backendStatus, _ := jobs.Status(job)
+	if job.Disabled {
+		backendStatus = "disabled"
+	}
 	logPath := a.Store.LogPath(job)
 	if a.JSON || *jsonOut {
 		return a.writeJSON(map[string]any{
@@ -241,7 +244,9 @@ func (a *App) get(args []string) error {
 	fmt.Fprintf(a.Out, "Schedule:  %s (%s)\n", job.Cron, describeCron(job.Cron))
 	fmt.Fprintf(a.Out, "Workdir:   %s\n", job.Workdir)
 	fmt.Fprintf(a.Out, "Scope:     %s\n", job.ScopeID)
-	if job.Backend == "" {
+	if job.Disabled {
+		fmt.Fprintf(a.Out, "Backend:   %s (disabled)\n", valueOr(job.Backend, "none"))
+	} else if job.Backend == "" {
 		fmt.Fprintln(a.Out, "Backend:   not installed")
 	} else {
 		fmt.Fprintf(a.Out, "Backend:   %s (%s)\n", job.Backend, backendStatus)
@@ -389,6 +394,22 @@ func (a *App) update(args []string) error {
 	}
 	if err := updated.CheckWorkdir(); err != nil {
 		return err
+	}
+
+	if original.Disabled {
+		// A disabled job has no scheduler entry. Save the new definition only;
+		// `opencode-jobs enable` is what schedules it again.
+		updated.Disabled = true
+		if err := a.Store.Save(&updated); err != nil {
+			return err
+		}
+		if a.JSON || *jsonOut {
+			return a.writeJSON(map[string]any{"success": true, "job": &updated, "disabled": true})
+		}
+		fmt.Fprintf(a.Out, "Updated job %s (still disabled)\n", updated.Slug)
+		fmt.Fprintf(a.Out, "  Schedule: %s (%s)\n", updated.Cron, describeCron(updated.Cron))
+		fmt.Fprintf(a.Out, "  Run 'opencode-jobs enable %s' to schedule it.\n", updated.Slug)
+		return nil
 	}
 
 	bin, err := jobs.SelfPath()
@@ -540,6 +561,9 @@ func flagWasSet(fs *flag.FlagSet, name string) bool {
 func jobStatus(store *jobs.Store, job *jobs.Job) string {
 	if store.IsRunning(job) {
 		return "running"
+	}
+	if job.Disabled {
+		return "disabled"
 	}
 	if job.LastRunStatus != "" {
 		return job.LastRunStatus
