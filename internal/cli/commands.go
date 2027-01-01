@@ -124,7 +124,7 @@ func (a *App) add(args []string) error {
 	job.Unit = ref.Unit
 	job.InstalledBinary = bin
 	if err := a.Store.Save(job); err != nil {
-		_ = jobs.Uninstall(job)
+		_ = jobs.Uninstall(job, a.Store)
 		return err
 	}
 
@@ -225,7 +225,7 @@ func (a *App) get(args []string) error {
 	if err != nil {
 		return err
 	}
-	backendStatus, _ := jobs.Status(job)
+	backendStatus, _ := jobs.Status(job, a.Store)
 	if job.Disabled {
 		backendStatus = "disabled"
 	}
@@ -416,7 +416,7 @@ func (a *App) update(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := jobs.Uninstall(original); err != nil {
+	if err := jobs.Uninstall(original, a.Store); err != nil {
 		return err
 	}
 	ref, err := jobs.Install(&updated, bin, a.Store)
@@ -434,7 +434,7 @@ func (a *App) update(args []string) error {
 	updated.Unit = ref.Unit
 	updated.InstalledBinary = bin
 	if err := a.Store.Save(&updated); err != nil {
-		_ = jobs.Uninstall(&updated)
+		_ = jobs.Uninstall(&updated, a.Store)
 		_, _ = jobs.Install(original, bin, a.Store)
 		return err
 	}
@@ -476,7 +476,7 @@ func (a *App) remove(args []string) error {
 	if a.Store.IsRunning(job) {
 		return fmt.Errorf("job %s is running; wait for it to finish before removing it", job.Slug)
 	}
-	if err := jobs.Uninstall(job); err != nil {
+	if err := jobs.Uninstall(job, a.Store); err != nil {
 		return err
 	}
 	removed := []string{a.Store.JobPath(job.ScopeID, job.Slug)}

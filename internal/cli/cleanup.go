@@ -39,7 +39,7 @@ func (a *App) cleanup(args []string) error {
 	}
 	items := make([]item, 0, len(list))
 	for _, job := range list {
-		status, _ := jobs.Status(job)
+		status, _ := jobs.Status(job, a.Store)
 		if job.Disabled {
 			status = "disabled"
 		}
@@ -94,7 +94,7 @@ func (a *App) cleanup(args []string) error {
 			failures = append(failures, job.Slug+": job is running")
 			continue
 		}
-		if err := jobs.Uninstall(job); err != nil {
+		if err := jobs.Uninstall(job, a.Store); err != nil {
 			failures = append(failures, job.Slug+": "+err.Error())
 			continue
 		}

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // CronSpec is a parsed five-field cron expression. A nil field means wildcard.
@@ -288,6 +289,82 @@ func weekdayStrings(values []int) []string {
 		out = append(out, weekdayNames[value])
 	}
 	return out
+}
+
+const maxSlotLookbackDays = 366 * 5
+
+// LatestOnOrBefore returns the most recent time at or before t that matches the
+// expression, evaluated in t's location. It returns the zero time when the
+// expression can never match (for example 31 February).
+func (c *CronSpec) LatestOnOrBefore(t time.Time) time.Time {
+	loc := t.Location()
+	hours := c.Hour
+	if hours == nil {
+		hours = intRange(0, 23)
+	}
+	minutes := c.Minute
+	if minutes == nil {
+		minutes = intRange(0, 59)
+	}
+
+	day := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
+	for back := 0; back <= maxSlotLookbackDays; back++ {
+		current := day.AddDate(0, 0, -back)
+		if !c.matchesDate(current) {
+			continue
+		}
+		for h := len(hours) - 1; h >= 0; h-- {
+			hour := hours[h]
+			if back == 0 && hour > t.Hour() {
+				continue
+			}
+			for m := len(minutes) - 1; m >= 0; m-- {
+				minute := minutes[m]
+				if back == 0 && hour == t.Hour() && minute > t.Minute() {
+					continue
+				}
+				candidate := time.Date(current.Year(), current.Month(), current.Day(), hour, minute, 0, 0, loc)
+				if !candidate.After(t) {
+					return candidate
+				}
+			}
+		}
+	}
+	return time.Time{}
+}
+
+func (c *CronSpec) matchesDate(day time.Time) bool {
+	if c.Month != nil && !containsInt(c.Month, int(day.Month())) {
+		return false
+	}
+	switch {
+	case c.DayOfMonth == nil && c.DayOfWeek == nil:
+		return true
+	case c.DayOfMonth == nil:
+		return containsInt(c.DayOfWeek, int(day.Weekday()))
+	case c.DayOfWeek == nil:
+		return containsInt(c.DayOfMonth, day.Day())
+	default:
+		// Cron ORs day-of-month and day-of-week when both are restricted.
+		return containsInt(c.DayOfMonth, day.Day()) || containsInt(c.DayOfWeek, int(day.Weekday()))
+	}
+}
+
+func intRange(start, end int) []int {
+	out := make([]int, 0, end-start+1)
+	for value := start; value <= end; value++ {
+		out = append(out, value)
+	}
+	return out
+}
+
+func containsInt(values []int, target int) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
 }
 
 // Describe returns a short human-readable summary for common schedules.

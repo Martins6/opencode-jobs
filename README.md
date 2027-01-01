@@ -2,10 +2,10 @@
 
 Run OpenCode agents on a schedule. One Go binary, plus an optional TUI browser.
 
-`opencode-jobs` installs a native scheduler entry (launchd on macOS, systemd or
-cron on Linux) that runs `opencode run` with a prompt you choose. Jobs survive
-reboots, run from the project directory that owns them, and write searchable logs
-and run history.
+`opencode-jobs` installs a native scheduler entry (a shared launchd dispatcher
+on macOS, systemd or cron on Linux) that runs `opencode run` with a prompt you
+choose. Jobs survive reboots, run from the project directory that owns them, and
+write searchable logs and run history.
 
 Works with **OpenCode V2**. The skill is installable with the
 [`skills` CLI](https://skills.sh):
@@ -221,8 +221,8 @@ when their directory names are the same.
   locks from dead processes are cleaned up automatically.
 - **Optional timeout:** `--timeout` sends SIGTERM to the whole process group,
   waits five seconds, then sends SIGKILL. Timed-out runs exit with code 124.
-- **Missed runs:** systemd timers use `Persistent=true`; launchd runs missed
-  calendar events when the machine wakes.
+- **Missed runs:** systemd timers use `Persistent=true`; launchd (both backends)
+  runs a slot missed while the machine was asleep on the next tick/wake.
 - **Logs are the source of truth:** each run appends a header, the OpenCode
   output, and a footer with status, exit code, and duration.
 
@@ -261,6 +261,8 @@ OR. The launchd and systemd converters preserve that behavior.
 
 ```text
 ~/.config/opencode-jobs/
+├── dispatch-state.json          # launchd-shared: last handled slot per job
+├── dispatch.log                 # launchd-shared: dispatcher log
 └── scopes/
     └── <scope>/
         ├── jobs/<id>.json       # job definition (0600)
@@ -275,9 +277,17 @@ Scheduler entries:
 
 | Platform | Location |
 | --- | --- |
-| macOS | `~/Library/LaunchAgents/com.opencode.jobs.<scope>.<id>.plist` |
+| macOS (default, `launchd-shared`) | `~/Library/LaunchAgents/com.opencode.jobs.dispatch.<hash>.plist` — one shared agent for every job |
+| macOS (`OPENCODE_JOBS_BACKEND=launchd`) | `~/Library/LaunchAgents/com.opencode.jobs.<scope>.<id>.plist` — one per job |
 | Linux + systemd | `~/.config/systemd/user/opencode-jobs-<scope>-<id>.{service,timer}` |
 | Linux without systemd | A marked block in the user's `crontab` |
+
+On macOS the default `launchd-shared` backend runs one LaunchAgent per config
+directory; it calls `opencode-jobs __tick` every minute and dispatches whichever
+jobs are due. macOS shows one row per LaunchAgent in Login Items & Extensions →
+Allow in the Background, so adding jobs does not add rows. Use
+`OPENCODE_JOBS_BACKEND=launchd` with `add`/`reinstall` for the legacy one-agent-
+per-job mode.
 
 ## Environment
 
@@ -285,7 +295,7 @@ Scheduler entries:
 | --- | --- |
 | `OPENCODE_JOBS_HOME` | Override the config directory |
 | `OPENCODE_JOBS_OPENCODE_PATH` | Use a specific `opencode` executable |
-| `OPENCODE_JOBS_BACKEND` | Force `launchd`, `systemd`, or `cron` |
+| `OPENCODE_JOBS_BACKEND` | Force `launchd`, `launchd-shared`, `systemd`, or `cron` |
 | `OPENCODE_JOBS_INSTALL_DIR` | Installer prefix |
 | `OPENCODE_JOBS_VERSION` | Installer release tag |
 
@@ -354,7 +364,8 @@ go build -o opencode-jobs .
 ```
 
 The CLI has no third-party Go dependencies. Backend code is split between
-launchd, systemd, and cron implementations in `internal/jobs/backend.go`.
+launchd, launchd-shared, systemd, and cron implementations in
+`internal/jobs/backend.go` and `internal/jobs/dispatch.go`.
 
 The TUI plugin (`tui/`) needs Node 22.18 or newer for its tests:
 

@@ -121,6 +121,8 @@ dispatch:
 		return 0
 	case "__supervise":
 		return app.supervise(rest)
+	case "__tick":
+		return app.tick(rest)
 	default:
 		err = fmt.Errorf("unknown command %q (run 'opencode-jobs help')", command)
 	}
@@ -195,7 +197,7 @@ owns the job, or pass --all on commands that support it.
 Environment:
   OPENCODE_JOBS_HOME             Override the config directory
   OPENCODE_JOBS_OPENCODE_PATH    Override the opencode executable
-  OPENCODE_JOBS_BACKEND          Force launchd, systemd, or cron
+  OPENCODE_JOBS_BACKEND          Force launchd, launchd-shared, systemd, or cron
 `)
 }
 

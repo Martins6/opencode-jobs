@@ -15,6 +15,18 @@ import (
 	"github.com/Martins6/opencode-jobs/internal/opencode"
 )
 
+// Scheduler backend names.
+const (
+	// BackendLaunchd installs one LaunchAgent per job (legacy macOS mode).
+	BackendLaunchd = "launchd"
+	// BackendLaunchdShared installs a single dispatcher LaunchAgent per store.
+	BackendLaunchdShared = "launchd-shared"
+	// BackendSystemd installs one systemd timer per job.
+	BackendSystemd = "systemd"
+	// BackendCron writes one crontab block per job.
+	BackendCron = "cron"
+)
+
 // BackendRef describes the installed scheduler unit.
 type BackendRef struct {
 	Name  string   `json:"backend"`
@@ -26,29 +38,34 @@ type BackendRef struct {
 func DetectBackend() (string, error) {
 	if override := strings.TrimSpace(os.Getenv("OPENCODE_JOBS_BACKEND")); override != "" {
 		switch override {
-		case "launchd":
+		case BackendLaunchd:
 			if runtime.GOOS != "darwin" {
 				return "", fmt.Errorf("OPENCODE_JOBS_BACKEND=launchd requires macOS")
 			}
-			return "launchd", nil
-		case "systemd":
+			return BackendLaunchd, nil
+		case BackendLaunchdShared:
+			if runtime.GOOS != "darwin" {
+				return "", fmt.Errorf("OPENCODE_JOBS_BACKEND=launchd-shared requires macOS")
+			}
+			return BackendLaunchdShared, nil
+		case BackendSystemd:
 			if !systemdUserAvailable() {
 				return "", fmt.Errorf("OPENCODE_JOBS_BACKEND=systemd requested, but the systemd user manager is unavailable")
 			}
-			return "systemd", nil
-		case "cron":
+			return BackendSystemd, nil
+		case BackendCron:
 			if _, err := exec.LookPath("crontab"); err != nil {
 				return "", fmt.Errorf("OPENCODE_JOBS_BACKEND=cron requested, but crontab was not found")
 			}
-			return "cron", nil
+			return BackendCron, nil
 		default:
-			return "", fmt.Errorf("unknown OPENCODE_JOBS_BACKEND %q (use launchd, systemd, or cron)", override)
+			return "", fmt.Errorf("unknown OPENCODE_JOBS_BACKEND %q (use launchd, launchd-shared, systemd, or cron)", override)
 		}
 	}
 
 	switch runtime.GOOS {
 	case "darwin":
-		return "launchd", nil
+		return BackendLaunchdShared, nil
 	case "linux":
 		if systemdUserAvailable() {
 			return "systemd", nil
@@ -72,11 +89,13 @@ func Install(j *Job, bin string, store *Store) (*BackendRef, error) {
 		return nil, err
 	}
 	switch backend {
-	case "launchd":
+	case BackendLaunchd:
 		return installLaunchd(j, bin, store)
-	case "systemd":
+	case BackendLaunchdShared:
+		return installLaunchdShared(j, bin, store)
+	case BackendSystemd:
 		return installSystemd(j, bin, store)
-	case "cron":
+	case BackendCron:
 		return installCron(j, bin, store)
 	default:
 		return nil, fmt.Errorf("unsupported backend %q", backend)
@@ -84,15 +103,17 @@ func Install(j *Job, bin string, store *Store) (*BackendRef, error) {
 }
 
 // Uninstall removes the OS scheduler entry recorded on the job.
-func Uninstall(j *Job) error {
+func Uninstall(j *Job, store *Store) error {
 	switch j.Backend {
 	case "":
 		return nil
-	case "launchd":
+	case BackendLaunchd:
 		return uninstallLaunchd(j)
-	case "systemd":
+	case BackendLaunchdShared:
+		return uninstallLaunchdShared(j, store)
+	case BackendSystemd:
 		return uninstallSystemd(j)
-	case "cron":
+	case BackendCron:
 		return uninstallCron(j)
 	default:
 		return fmt.Errorf("unknown backend %q on job %s", j.Backend, j.Slug)
@@ -100,15 +121,17 @@ func Uninstall(j *Job) error {
 }
 
 // Status returns a short scheduler status string for a job.
-func Status(j *Job) (string, error) {
+func Status(j *Job, store *Store) (string, error) {
 	switch j.Backend {
 	case "":
 		return "not installed", nil
-	case "launchd":
+	case BackendLaunchd:
 		return statusLaunchd(j), nil
-	case "systemd":
+	case BackendLaunchdShared:
+		return statusLaunchdShared(store), nil
+	case BackendSystemd:
 		return statusSystemd(j), nil
-	case "cron":
+	case BackendCron:
 		return statusCron(j), nil
 	default:
 		return "", fmt.Errorf("unknown backend %q on job %s", j.Backend, j.Slug)

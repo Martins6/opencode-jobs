@@ -1,6 +1,6 @@
 ---
 name: opencode-jobs
-description: Schedule recurring OpenCode V2 agent runs with the opencode-jobs CLI. Use when the user wants a daily, weekly, hourly, or cron-based task, report, monitor, reminder, or automation that runs unattended on macOS or Linux. Covers creating, testing, listing, updating, running, and troubleshooting jobs with launchd, systemd, or cron.
+description: Schedule recurring OpenCode V2 agent runs with the opencode-jobs CLI. Use when the user wants a daily, weekly, hourly, or cron-based task, report, monitor, reminder, or automation that runs unattended on macOS or Linux. Covers creating, testing, listing, updating, running, and troubleshooting jobs with launchd (shared or per-job), systemd, or cron.
 ---
 
 # OpenCode Jobs
@@ -187,6 +187,12 @@ definition without scheduling it again, `reinstall` skips disabled jobs, and
 `cleanup` is a dry run until `--confirm`. It keeps logs and history unless
 `--include-history` is passed. Running jobs are skipped.
 
+On macOS the default backend is `launchd-shared`: one LaunchAgent per config
+directory (`com.opencode.jobs.dispatch.<hash>`) runs `opencode-jobs __tick`
+every minute and dispatches whichever jobs are due, so adding jobs does not add
+rows to Login Items & Extensions → Allow in the Background.
+`OPENCODE_JOBS_BACKEND=launchd` selects the legacy one-agent-per-job mode.
+
 ## Cron quick reference
 
 ```text
@@ -257,6 +263,10 @@ opencode-jobs logs <id> -n 200
 - **Job timed out:** exit code 124. Raise `--timeout` or make the task smaller.
 - **Linux timer inactive:** `systemctl --user status <unit>`; enable lingering
   with `loginctl enable-linger "$USER"` if jobs must run while logged out.
+- **macOS job not firing (launchd-shared):** check the shared agent and its log:
+  `launchctl print gui/$(id -u)/com.opencode.jobs.dispatch.<hash>`,
+  `tail -n 50 ~/.config/opencode-jobs/dispatch.log`, and
+  `opencode-jobs __tick ~/.config/opencode-jobs --dry-run` to see what is due.
 
 See `references/troubleshooting.md` for backend-specific commands.
 

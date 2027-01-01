@@ -21,7 +21,19 @@ opencode-jobs get <id>
 
 2. Check the backend directly.
 
-**macOS (launchd)**
+**macOS (launchd-shared, default)**
+
+```bash
+ls ~/Library/LaunchAgents | grep opencode.jobs.dispatch
+launchctl print gui/$(id -u)/com.opencode.jobs.dispatch.<hash>
+tail -n 50 ~/.config/opencode-jobs/dispatch.log
+opencode-jobs __tick ~/.config/opencode-jobs --dry-run
+```
+
+The shared dispatcher runs `__tick` every minute and keeps the last handled
+slot per job in `~/.config/opencode-jobs/dispatch-state.json`.
+
+**macOS (launchd, one agent per job — `OPENCODE_JOBS_BACKEND=launchd`)**
 
 ```bash
 launchctl list | grep opencode.jobs

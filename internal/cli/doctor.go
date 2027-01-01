@@ -97,7 +97,7 @@ func (a *App) doctor(args []string) error {
 		return err
 	}
 	for _, job := range list {
-		status, statusErr := jobs.Status(job)
+		status, statusErr := jobs.Status(job, a.Store)
 		if job.Disabled {
 			status = "disabled"
 		} else if statusErr != nil {
@@ -137,6 +137,9 @@ func (a *App) doctor(args []string) error {
 			} else {
 				entry.Issues = append(entry.Issues, "scheduler entry uses "+job.InstalledBinary+"; run reinstall")
 			}
+		}
+		if !job.Disabled && report.Backend == jobs.BackendLaunchdShared && job.Backend == jobs.BackendLaunchd {
+			entry.Issues = append(entry.Issues, "uses a per-job LaunchAgent; run reinstall to use the shared dispatcher")
 		}
 		if !exists {
 			entry.Issues = append(entry.Issues, "workdir does not exist")
@@ -222,11 +225,11 @@ func checkWritable(dir string) []string {
 
 func backendHealthy(backend, status string) bool {
 	switch backend {
-	case "launchd":
+	case jobs.BackendLaunchd, jobs.BackendLaunchdShared:
 		return status == "loaded"
-	case "systemd":
+	case jobs.BackendSystemd:
 		return status == "active"
-	case "cron":
+	case jobs.BackendCron:
 		return status == "installed"
 	default:
 		return false

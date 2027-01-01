@@ -36,7 +36,7 @@ func (a *App) disable(args []string) error {
 		if a.Store.IsRunning(job) {
 			return fmt.Errorf("job %s is running; wait for it to finish before disabling", job.Slug)
 		}
-		if err := jobs.Uninstall(job); err != nil {
+		if err := jobs.Uninstall(job, a.Store); err != nil {
 			return err
 		}
 		job.Disabled = true
@@ -103,7 +103,7 @@ func (a *App) enable(args []string) error {
 		job.InstalledBinary = bin
 		job.UpdatedAt = time.Now().UTC()
 		if err := a.Store.Save(job); err != nil {
-			_ = jobs.Uninstall(job)
+			_ = jobs.Uninstall(job, a.Store)
 			return err
 		}
 		changed = true

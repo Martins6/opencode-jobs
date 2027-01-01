@@ -203,7 +203,7 @@ func (a *App) reinstall(args []string) error {
 			}
 			continue
 		}
-		if err := jobs.Uninstall(job); err != nil {
+		if err := jobs.Uninstall(job, a.Store); err != nil {
 			item.Error = err.Error()
 			failures = append(failures, job.Slug+": "+err.Error())
 			results = append(results, item)
@@ -263,6 +263,55 @@ func (a *App) supervise(args []string) int {
 		RunID:  *runID,
 		Echo:   *echo,
 	}, a.Out)
+}
+
+// tick is the internal entry point the shared launchd agent calls once a
+// minute. It dispatches every job whose latest cron slot has not been handled.
+func (a *App) tick(args []string) int {
+	fs := newFlagSet("__tick")
+	dryRun := fs.Bool("dry-run", false, "report due jobs without dispatching them")
+	if _, err := parseFlags(fs, args); err != nil {
+		fmt.Fprintf(a.Err, "error: %v\n", err)
+		return 1
+	}
+	store := a.Store
+	if home := strings.TrimSpace(fs.Arg(0)); home != "" {
+		store = &jobs.Store{Home: home}
+	}
+	now := time.Now()
+	report := jobs.Tick(store, now, jobs.TickOptions{DryRun: *dryRun})
+
+	quiet := len(report.Dispatched) == 0 && len(report.Errors) == 0
+	if quiet && !*dryRun {
+		return 0
+	}
+	prefix := now.Format(time.RFC3339)
+	if report.Skipped != "" {
+		fmt.Fprintf(a.Out, "%s tick: skipped (%s)\n", prefix, report.Skipped)
+		return 0
+	}
+	if quiet {
+		fmt.Fprintf(a.Out, "%s tick: no jobs due\n", prefix)
+		return 0
+	}
+	fmt.Fprintf(a.Out, "%s tick: %d job(s) considered\n", prefix, len(report.Dispatched))
+	for _, item := range report.Dispatched {
+		action := "dispatched"
+		if *dryRun {
+			action = "due"
+		}
+		if item.Error != "" {
+			action = "failed: " + item.Error
+		}
+		fmt.Fprintf(a.Out, "  - %s/%s %s (slot %s)\n", item.ScopeID, item.Slug, action, item.Slot.Format(time.RFC3339))
+	}
+	for _, message := range report.Errors {
+		fmt.Fprintln(a.Err, "  error: "+message)
+	}
+	if len(report.Errors) > 0 {
+		return 1
+	}
+	return 0
 }
 
 func readLastLines(path string, limit int) ([]string, error) {
